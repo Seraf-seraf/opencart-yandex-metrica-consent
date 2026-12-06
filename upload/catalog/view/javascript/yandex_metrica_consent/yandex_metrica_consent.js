@@ -38,6 +38,7 @@
 		var goals = isObject(raw.goals) ? raw.goals : {};
 
 		return {
+			landing: Boolean(raw.landing),
 			counter: Number(raw.counter),
 			webvisor: Boolean(raw.webvisor),
 			ecommerce: Boolean(raw.ecommerce),
@@ -81,6 +82,7 @@
 	var initialized = false;
 	var listenersBound = false;
 	var settingsTrigger = null;
+	var galleryObserved = false;
 
 	function getChoice() {
 		var cookies = document.cookie ? document.cookie.split(';') : [];
@@ -120,10 +122,24 @@
 		}
 	}
 
-	function goal(name) {
-		if (typeof window.ym === 'function') {
-			window.ym(config.counter, 'reachGoal', name);
+	function goal(name, params) {
+		if (getChoice() === analyticsChoice && typeof window.ym === 'function') {
+			if (params) window.ym(config.counter, 'reachGoal', name, params);
+			else window.ym(config.counter, 'reachGoal', name);
 		}
+	}
+
+	function observeLandingGallery() {
+		var gallery = document.getElementById('collection');
+		if (!config.landing || !gallery || galleryObserved || !('IntersectionObserver' in window)) return;
+		var observer = new IntersectionObserver(function(entries) {
+			if (entries.some(function(entry) { return entry.isIntersecting; }) && getChoice() === analyticsChoice) {
+				galleryObserved = true;
+				goal('landing_gallery_view');
+				observer.disconnect();
+			}
+		});
+		observer.observe(gallery);
 	}
 
 	function bindAnalyticsListeners() {
@@ -138,6 +154,12 @@
 			if (!link) {
 				return;
 			}
+			if (config.landing) {
+				var action = link.getAttribute('data-landing-action');
+				if (action === 'product' && /^\d+$/.test(link.getAttribute('data-product-id') || '')) goal('landing_product_click', {product_id: link.getAttribute('data-product-id')});
+				else if (action === 'telegram') goal('landing_telegram_click', {place: 'telegram'});
+				return;
+			}
 
 			var href = link.getAttribute('href') || '';
 
@@ -146,6 +168,7 @@
 			else if (/t\.me|wa\.me|whatsapp|vk\.com/i.test(href)) goal('messenger_click');
 			if (/checkout\/checkout|route=checkout\/checkout/.test(href)) goal('checkout_start');
 		});
+		if (config.landing) return;
 		document.addEventListener('sylora:cart-add', function(event) {
 			goal('add_to_cart');
 
@@ -190,6 +213,7 @@
 
 		window.ym(config.counter, 'init', {clickmap: true, trackLinks: true, accurateTrackBounce: true, webvisor: Boolean(config.webvisor), ecommerce: Boolean(config.ecommerce)});
 		bindAnalyticsListeners();
+		observeLandingGallery();
 
 		if (config.goals && config.goals.orderSuccess) goal('order_success');
 		if (config.goals && config.goals.checkoutStart) goal('checkout_start');
@@ -353,9 +377,10 @@
 		inner.appendChild(copy);
 		inner.appendChild(actions);
 		banner.appendChild(inner);
-		document.body.appendChild(banner);
+		if (config.landing) document.body.insertBefore(banner, document.body.firstChild);
+		else document.body.appendChild(banner);
 
-		var footer = document.querySelector('.site-footer__bottom');
+		var footer = document.querySelector(config.landing ? '.sylora-landing__footer' : '.site-footer__bottom');
 
 		if (footer) {
 			var settings = document.createElement('button');

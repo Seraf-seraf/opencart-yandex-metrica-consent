@@ -44,6 +44,7 @@ class ControllerExtensionAnalyticsYandexMetrica extends Controller {
 		}
 
 		$data['config'] = array(
+			'landing' => (bool)$this->config->get('config_sylora_landing_active'),
 			'counter' => (int)$counter,
 			'webvisor' => (bool)$this->config->get('analytics_yandex_metrica_webvisor'),
 			'ecommerce' => $ecommerce,
